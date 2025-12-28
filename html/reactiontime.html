@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="utf-8" />
+    <title>Teste de Reação — Semáforo F1</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <style>
+        body {
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial;
+            display: flex;
+            min-height: 100vh;
+            align-items: center;
+            justify-content: center;
+            background: #111;
+            color: #fff;
+            margin: 0
+        }
+
+        .card {
+            width: 320px;
+            padding: 18px;
+            border-radius: 12px;
+            background: linear-gradient(180deg, #1b1b1b, #141414);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
+            text-align: center
+        }
+
+        .lights {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            margin: 12px 0
+        }
+
+        .light {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: #2a2a2a;
+            box-shadow: inset 0 -4px 12px rgba(0, 0, 0, 0.6)
+        }
+
+        .light.on.red {
+            background: #ff3b3b;
+            box-shadow: 0 0 18px rgba(255, 59, 59, 0.6)
+        }
+
+        .light.on.green {
+            background: #3bff7a;
+            box-shadow: 0 0 18px rgba(59, 255, 122, 0.45)
+        }
+
+        button {
+            margin-top: 10px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 0;
+            background: #222;
+            color: #fff;
+            cursor: pointer
+        }
+
+        .status {
+            margin-top: 10px;
+            font-size: 14px;
+            min-height: 22px
+        }
+
+        .result {
+            font-size: 28px;
+            margin-top: 8px;
+            letter-spacing: 1px
+        }
+
+        header {
+            position: absolute;
+            top: 0;
+            left: 0;
+            display: flex;
+        }
+
+        header a {
+            text-decoration: none;
+            color: #fff;
+            margin-left: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            padding: 10px 20px;
+            transition: all 0.3s ease;
+
+            &:hover {
+                color: #F107A3;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <header>
+        <a href="../index.html">Voltar</a>
+    </header>
+    <div class="card">
+        <h2>Teste de Reação</h2>
+        <div class="lights" aria-hidden="true">
+            <div id="l1" class="light"></div>
+            <div id="l2" class="light"></div>
+            <div id="l3" class="light"></div>
+            <div id="l4" class="light"></div>
+            <div id="l5" class="light"></div>
+        </div>
+
+        <div>
+            <button id="startBtn">Iniciar</button>
+            <button id="resetBtn">Reset</button>
+        </div>
+
+        <div class="status" id="status">Pressione Iniciar.</div>
+        <div class="result" id="result">--:--- ms</div>
+        <div style="font-size:12px;margin-top:8px;color:#aaa">Clique em qualquer lugar do card assim que as luzes
+            apagarem.</div>
+    </div>
+
+    <script>
+        (() => {
+            const startBtn = document.getElementById('startBtn');
+            const resetBtn = document.getElementById('resetBtn');
+            const status = document.getElementById('status');
+            const result = document.getElementById('result');
+            const lights = ['l1', 'l2', 'l3', 'l4', 'l5'].map(id => document.getElementById(id));
+            let state = 'idle'; // idle, counting, ready, done
+            let goTime = 0;
+            let startTimeouts = [];
+            let clickHandler;
+
+            function setLights(count, cls) {
+                lights.forEach((el, i) => {
+                    el.className = 'light' + (i < count ? ' on ' + cls : '');
+                });
+            }
+
+            function clearStartTimeouts() {
+                startTimeouts.forEach(t => clearTimeout(t));
+                startTimeouts = [];
+            }
+
+            function startSequence() {
+                if (state !== 'idle') return;
+                state = 'counting';
+                result.textContent = '--:--- ms';
+                status.textContent = 'Preparando...';
+                setLights(0);
+
+                // carrega o som da largada da F1
+                const startSound = new Audio('largada.mp3');
+                startSound.volume = 1.0; // ajuste se quiser
+                startSound.currentTime = 0;
+
+                // toca o som imediatamente ao clicar no botão iniciar
+                startSound.play().catch(err => {
+                    console.warn('Som não pôde ser reproduzido:', err);
+                });
+
+                // delay inicial de 1 segundo antes das luzes começarem
+                const initialDelay = setTimeout(() => {
+                    // acende 5 luzes uma a uma (intervalo de 350ms entre cada)
+                    [1, 2, 3, 4, 5].forEach((c, idx) => {
+                        const t = setTimeout(() => {
+                            setLights(c, 'red');
+                            if (idx === 4) {
+                                // depois que as 5 estiverem acesas, espera um delay aleatório e então apaga (GO)
+                                const randomDelay = 1000 + Math.floor(Math.random() * 2000);
+                                status.textContent = 'Aguardando largada...';
+                                const t2 = setTimeout(() => go(), randomDelay);
+                                startTimeouts.push(t2);
+                            }
+                        }, 1000 * idx);
+                        startTimeouts.push(t);
+                    });
+                }, 1000); // 1 segundo antes das luzes começarem
+
+                startTimeouts.push(initialDelay);
+
+                // listener de clique (igual ao seu original)
+                clickHandler = (ev) => {
+                    ev.preventDefault();
+                    const now = performance.now();
+                    if (state === 'counting') {
+                        // clicked too early
+                        clearStartTimeouts();
+                        setLights(0);
+                        state = 'idle';
+                        status.textContent = 'False start! Você clicou antes do GO.';
+                        result.textContent = '00:000 (false start)';
+                    } else if (state === 'ready') {
+                        const elapsed = now - goTime;
+                        state = 'done';
+                        status.textContent = 'Resultado:';
+                        result.textContent = elapsed.toFixed(3) + ' ms';
+                        setLights(0);
+                    }
+                };
+                document.addEventListener('click', clickHandler, { capture: true, once: false });
+            }
+
+
+
+            function go() {
+                goTime = performance.now();
+                state = 'ready';
+                setLights(5, 'green');
+                status.textContent = 'GO! Clique!';
+                // If no click for 3 seconds, mark as timeout
+                const t = setTimeout(() => {
+                    if (state === 'ready') {
+                        state = 'idle';
+                        status.textContent = 'Tempo esgotado — sem clique.';
+                        result.textContent = '--:--- ms';
+                        setLights(0);
+                        document.removeEventListener('click', clickHandler, { capture: true });
+                    }
+                }, 3000);
+                startTimeouts.push(t);
+            }
+
+            function resetAll() {
+                clearStartTimeouts();
+                setLights(0);
+                state = 'idle';
+                status.textContent = 'Pressione Iniciar.';
+                result.textContent = '--:--- ms';
+                try { document.removeEventListener('click', clickHandler, { capture: true }); } catch (e) { }
+            }
+
+            startBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                startSequence();
+            });
+            resetBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                resetAll();
+            });
+
+        })();
+    </script>
+    <script src="../js/protect.js"></script>
+</body>
+
+</html>
